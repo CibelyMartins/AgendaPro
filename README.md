@@ -19,6 +19,8 @@ Além da API, o projeto possui uma interface web simples para demonstrar o uso d
 - Express
 - Supabase
 - PostgreSQL
+- Swagger/OpenAPI
+- Vitest e Supertest
 - HTML5, CSS3 e JavaScript
 - Postman
 - Git e GitHub
@@ -84,16 +86,23 @@ AgendaPro/
 │   ├── style.css                  # estilos da interface
 │   └── app.js                     # comunicação com a API
 ├── src/
-│   ├── config/
-│   │   └── supabase.ts            # conexão com o Supabase
-│   ├── controllers/               # validações e respostas HTTP
-│   ├── models/                    # operações com o banco de dados
-│   ├── routes/                    # definição das rotas
+│   ├── config/                    # conexão Supabase e contrato OpenAPI
+│   ├── controllers/               # validações da requisição e respostas HTTP
+│   ├── errors/                    # erros de validação do domínio
+│   ├── models/                    # entidades encapsuladas e regras próprias
+│   ├── repositories/              # consultas e persistência no Supabase
+│   ├── routes/                    # definição dos endpoints
+│   ├── services/                  # casos de uso, regras de negócio e testes unitários (*.test.ts)
+│   ├── tests/                     # testes de integração HTTP e repositories
 │   ├── app.ts                     # configuração do Express
 │   └── server.ts                  # inicialização do servidor
 ├── .env.example
 ├── .gitignore
 ├── package.json
+├── package-lock.json
+├── tsconfig.json
+├── tsconfig.build.json            # compilação sem arquivos de teste
+├── vitest.config.ts
 └── README.md
 ```
 
@@ -116,13 +125,13 @@ cd AgendaPro
 npm install
 ```
 
-Crie o arquivo `.env` a partir do arquivo de exemplo:
+No Fedora, crie o arquivo `.env` a partir do exemplo:
 
 ```bash
-copy .env.example .env
+cp .env.example .env
 ```
 
-> Em macOS ou Linux, use `cp .env.example .env`.
+No Windows, use `copy .env.example .env`. Preencha o `.env` com a URL e a chave do projeto Supabase antes de iniciar a API.
 
 Depois de configurar as variáveis de ambiente e o banco de dados, inicie a aplicação:
 
@@ -156,13 +165,14 @@ O banco de dados utiliza Supabase/PostgreSQL. O script completo para criação d
 
 No painel do Supabase, abra o **SQL Editor**, cole o conteúdo desse arquivo e execute-o antes de iniciar a API.
 
-Além das chaves estrangeiras, o banco aplica as seguintes regras:
+O banco aplica as regras de integridade abaixo; as regras de agenda complementares são validadas pela camada de Services:
 
 - `categories.name` é único;
 - `services.price` e `services.duration_minutes` devem ser maiores que zero;
 - um serviço não pode ser excluído se possuir agendamentos vinculados;
 - uma categoria não pode ser excluída se possuir serviços vinculados;
-- não pode existir sobreposição de horários para o mesmo serviço: a API considera a duração do serviço e ignora agendamentos cancelados.
+- não podem existir dois agendamentos do mesmo serviço com o mesmo horário exato;
+- a API também rejeita sobreposição de horários considerando a duração do serviço e ignora agendamentos cancelados.
 
 ## 9. Documentação dos endpoints
 
@@ -172,8 +182,8 @@ Além das chaves estrangeiras, o banco aplica as seguintes regras:
 | --- | --- | --- | --- |
 | GET | `/categories` | Lista todas as categorias. | — |
 | GET | `/categories/:id` | Consulta uma categoria pelo UUID. | `id` na rota. |
-| POST | `/categories` | Cadastra uma categoria. | `name`, `description`, `active`. |
-| PUT | `/categories/:id` | Atualiza uma categoria. | `id` na rota, `name`, `description`, `active`. |
+| POST | `/categories` | Cadastra uma categoria. | `name` obrigatório; `description` e `active` opcionais. |
+| PUT | `/categories/:id` | Atualiza uma categoria. | `id` na rota, `name` obrigatório; `description` e `active` opcionais. |
 | DELETE | `/categories/:id` | Remove uma categoria. | `id` na rota. |
 
 ### Serviços
@@ -182,8 +192,8 @@ Além das chaves estrangeiras, o banco aplica as seguintes regras:
 | --- | --- | --- | --- |
 | GET | `/services` | Lista todos os serviços. | — |
 | GET | `/services/:id` | Consulta um serviço pelo UUID. | `id` na rota. |
-| POST | `/services` | Cadastra um serviço vinculado a uma categoria. | `category_id`, `name`, `description`, `price`, `duration_minutes`, `active`. |
-| PUT | `/services/:id` | Atualiza um serviço. | `id` na rota e os dados do serviço. |
+| POST | `/services` | Cadastra um serviço vinculado a uma categoria. | `category_id`, `name`, `price` e `duration_minutes` obrigatórios; `description` e `active` opcionais. |
+| PUT | `/services/:id` | Atualiza um serviço. | `id` na rota; `category_id`, `name`, `price` e `duration_minutes` obrigatórios; `description` e `active` opcionais. |
 | DELETE | `/services/:id` | Remove um serviço sem agendamentos vinculados. | `id` na rota. |
 
 ### Agendamentos
@@ -192,8 +202,8 @@ Além das chaves estrangeiras, o banco aplica as seguintes regras:
 | --- | --- | --- | --- |
 | GET | `/appointments` | Lista todos os agendamentos. | — |
 | GET | `/appointments/:id` | Consulta um agendamento pelo UUID. | `id` na rota. |
-| POST | `/appointments` | Cadastra um agendamento vinculado a um serviço. | `service_id`, `client_name`, `client_phone`, `scheduled_at`, `status`, `notes`. |
-| PUT | `/appointments/:id` | Atualiza um agendamento. | `id` na rota e os dados do agendamento. |
+| POST | `/appointments` | Cadastra um agendamento vinculado a um serviço. | `service_id`, `client_name`, `client_phone` e `scheduled_at` obrigatórios; `status` e `notes` opcionais. |
+| PUT | `/appointments/:id` | Atualiza um agendamento. | `id` na rota; `service_id`, `client_name`, `client_phone` e `scheduled_at` obrigatórios; `status` e `notes` opcionais. |
 | DELETE | `/appointments/:id` | Remove um agendamento. | `id` na rota. |
 
 ## 10. Exemplos de requisições
@@ -204,6 +214,16 @@ Além das chaves estrangeiras, o banco aplica as seguintes regras:
 {
   "name": "Cortes de cabelo",
   "description": "Cortes masculinos e femininos",
+  "active": true
+}
+```
+
+### Atualizar uma categoria — `PUT /categories/:id`
+
+```json
+{
+  "name": "Cortes e cuidados",
+  "description": "Cortes e tratamentos capilares",
   "active": true
 }
 ```
@@ -221,6 +241,19 @@ Além das chaves estrangeiras, o banco aplica as seguintes regras:
 }
 ```
 
+### Atualizar um serviço — `PUT /services/:id`
+
+```json
+{
+  "category_id": "UUID_DA_CATEGORIA",
+  "name": "Corte feminino premium",
+  "description": "Corte, tratamento e finalização",
+  "price": 95,
+  "duration_minutes": 75,
+  "active": true
+}
+```
+
 ### Criar um agendamento — `POST /appointments`
 
 ```json
@@ -228,7 +261,7 @@ Além das chaves estrangeiras, o banco aplica as seguintes regras:
   "service_id": "UUID_DO_SERVICO",
   "client_name": "Maria Silva",
   "client_phone": "11999999999",
-  "scheduled_at": "2026-10-05T14:00:00-03:00",
+  "scheduled_at": "2026-12-05T14:00:00-03:00",
   "status": "agendado",
   "notes": "Cliente prefere atendimento à tarde"
 }
@@ -241,7 +274,7 @@ Além das chaves estrangeiras, o banco aplica as seguintes regras:
   "service_id": "UUID_DO_SERVICO",
   "client_name": "Maria Silva",
   "client_phone": "11999999999",
-  "scheduled_at": "2026-10-05T14:00:00-03:00",
+  "scheduled_at": "2026-12-05T14:00:00-03:00",
   "status": "concluido",
   "notes": "Atendimento concluído com sucesso"
 }
@@ -249,7 +282,29 @@ Além das chaves estrangeiras, o banco aplica as seguintes regras:
 
 ## Testes e respostas HTTP
 
-Os endpoints foram testados no Postman. A coleção está disponível em [docs/AgendaPro.postman_collection.json](docs/AgendaPro.postman_collection.json) e contém todos os endpoints CRUD, além de cenários de validação e conflito de horário.
+Os endpoints foram testados no Postman. A coleção está disponível em [docs/AgendaPro.postman_collection.json](docs/AgendaPro.postman_collection.json). Execute-a inteira em ordem: ela cria IDs temporários, cobre os CRUDs, valida erros e conflitos e remove os registros no fim. Antes, deixe a API rodando com `npm run dev`.
+
+## 11. Swagger/OpenAPI
+
+A documentação interativa fica disponível em `http://localhost:3000/api-docs`. O contrato OpenAPI em JSON pode ser consultado em `http://localhost:3000/api-docs.json`. A página Swagger permite visualizar métodos, parâmetros, campos esperados e respostas de cada recurso.
+
+## 12. Testes automatizados e cobertura
+
+Os testes usam Vitest e Supertest. Os testes HTTP percorrem rotas, controllers e services com repositórios simulados. Os testes unitários em `src/models` verificam encapsulamento, validações e métodos de domínio; os testes em `src/services` cobrem regras de preço, categoria ativa, serviço ativo e conflito de horário. `src/tests/repositories.test.ts` usa um cliente Supabase simulado para verificar consultas, mapeamento das entidades e propagação de erros. A suíte automatizada não precisa de credenciais reais nem altera o banco. A coleção Postman oferece um fluxo separado para conferir os endpoints com o Supabase configurado e remove os registros temporários ao final.
+
+```bash
+npm test
+npm run test:coverage
+```
+
+Para rodar somente os testes de regras ou somente os testes HTTP:
+
+```bash
+npm test -- src/services
+npm test -- src/tests/api.integration.test.ts
+```
+
+A integração com um projeto Supabase real é configurada separadamente; os testes automatizados usam dependências simuladas para não modificar dados reais. Na execução atual, a cobertura ficou em **77,71% de instruções, 74,49% de branches, 84,78% de funções e 82,42% de linhas**. Esses valores mudam quando o código ou os testes forem alterados; execute `npm run test:coverage` para gerar o relatório atualizado. O HTML fica em `coverage/index.html` e a configuração falha se algum indicador ficar abaixo de 60%. O comando `npm run build` usa `tsconfig.build.json`, que evita copiar os arquivos de teste para `dist/`.
 
 | Status | Situação |
 | --- | --- |

@@ -1,116 +1,155 @@
 {
   "info": {
-    "_postman_id": "d7c3cf3e-e2b8-4a39-859b-0d8cd08c557a",
+    "_postman_id": "d718f4c8-65aa-44f1-b331-e2c90d2b9c3a",
     "name": "AgendaPro",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "_exporter_id": "57629514",
-    "_collection_link": "https://go.postman.co/collection/57629514-d7c3cf3e-e2b8-4a39-859b-0d8cd08c557a?source=collection_link"
+    "description": "Fluxo de smoke test CRUD da AgendaPro. Execute a coleção inteira em ordem; os registros de teste são removidos no final.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:3000"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.info.requestName === \"Criar categoria de teste\") pm.collectionVariables.set(\"testRun\", \"AgendaPro teste \" + Date.now() + \"-\" + Math.random().toString(16).slice(2));",
+          "const now = Date.now();",
+          "pm.collectionVariables.set(\"scheduledAt\", new Date(now + 24 * 60 * 60 * 1000).toISOString());",
+          "pm.collectionVariables.set(\"conflictAt\", new Date(now + 26 * 60 * 60 * 1000 + 15 * 60 * 1000).toISOString());",
+          "pm.collectionVariables.set(\"updatedAt\", new Date(now + 26 * 60 * 60 * 1000).toISOString());"
+        ]
+      }
+    }
+  ],
   "item": [
     {
-      "name": "Categories",
+      "name": "Categorias",
       "item": [
         {
-          "name": "categories",
+          "name": "Criar categoria de teste",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
-              "raw": "{\r\n  \"name\": \"Cortes de cabelo\",\r\n  \"description\": \"Cortes masculinos e femininos\",\r\n  \"active\": true\r\n}",
+              "raw": "{\n  \"name\": \"{{testRun}}\",\n  \"description\": \"Categoria temporária da coleção Postman\",\n  \"active\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "url": {
-              "raw": "http://localhost:3000/categories",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "categories"
-              ]
-            }
+            "url": "{{base_url}}/categories"
           },
-          "response": []
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Resposta contém UUID\", function () { pm.expect(data.id).to.match(/^[0-9a-f-]{36}$/i); });",
+                  "  pm.collectionVariables.set(\"categoryId\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "categories",
+          "name": "Listar categorias",
           "request": {
             "method": "GET",
             "header": [],
-            "url": {
-              "raw": "http://localhost:3000/categories",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "categories"
-              ]
-            }
+            "url": "{{base_url}}/categories"
           },
-          "response": []
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "category",
+          "name": "Consultar categoria criada",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/categories/{{categoryId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Resposta contém identificador\", function () { pm.expect(pm.response.json().id).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Atualizar categoria",
           "request": {
             "method": "PUT",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
-              "raw": "{\r\n  \"name\": \"Cortes e cuidados\",\r\n  \"description\": \"Serviços de corte, acabamento e cuidados capilares\",\r\n  \"active\": true\r\n}",
+              "raw": "{\n  \"name\": \"{{testRun}} atualizada\",\n  \"description\": \"Categoria temporária atualizada\",\n  \"active\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "url": {
-              "raw": "http://localhost:3000/categories/2668a26e-14ba-4b7a-85fb-82fdfc996429",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "categories",
-                "2668a26e-14ba-4b7a-85fb-82fdfc996429"
-              ]
-            }
+            "url": "{{base_url}}/categories/{{categoryId}}"
           },
-          "response": []
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "category",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "http://localhost:3000/categories/2668a26e-14ba-4b7a-85fb-82fdfc996429",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "categories",
-                "2668a26e-14ba-4b7a-85fb-82fdfc996429"
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "category invalid",
+          "name": "Validar categoria inválida",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{}",
@@ -120,281 +159,385 @@
                 }
               }
             },
-            "url": {
-              "raw": "http://localhost:3000/categories",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "categories"
-              ]
-            }
+            "url": "{{base_url}}/categories"
           },
-          "response": []
-        },
-        {
-          "name": "category_by_id",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "http://localhost:3000/categories/3eb651f1-38e4-4fa8-b50a-842350ed6304",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "categories",
-                "3eb651f1-38e4-4fa8-b50a-842350ed6304"
-              ]
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
             }
-          },
-          "response": []
+          ]
         }
       ]
     },
     {
-      "name": "Services",
+      "name": "Serviços",
       "item": [
         {
-          "name": "services",
+          "name": "Criar serviço de teste",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
-              "raw": "{\r\n  \"category_id\": \"2668a26e-14ba-4b7a-85fb-82fdfc996429\",\r\n  \"name\": \"Corte masculino\",\r\n  \"description\": \"Corte tradicional com acabamento\",\r\n  \"price\": 45,\r\n  \"duration_minutes\": 30,\r\n  \"active\": true\r\n}",
+              "raw": "{\n  \"category_id\": \"{{categoryId}}\",\n  \"name\": \"{{testRun}}\",\n  \"description\": \"Serviço temporário da coleção Postman\",\n  \"price\": 45,\n  \"duration_minutes\": 30,\n  \"active\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "url": {
-              "raw": "http://localhost:3000/services",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "services"
-              ]
-            }
+            "url": "{{base_url}}/services"
           },
-          "response": []
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Resposta contém UUID\", function () { pm.expect(data.id).to.match(/^[0-9a-f-]{36}$/i); });",
+                  "  pm.collectionVariables.set(\"serviceId\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "services",
+          "name": "Listar serviços",
           "request": {
             "method": "GET",
             "header": [],
-            "url": {
-              "raw": "http://localhost:3000/services",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "services"
-              ]
-            }
+            "url": "{{base_url}}/services"
           },
-          "response": []
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "service",
+          "name": "Consultar serviço criado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/services/{{serviceId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Resposta contém identificador\", function () { pm.expect(pm.response.json().id).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Atualizar serviço",
           "request": {
             "method": "PUT",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
-              "raw": "{\r\n  \"category_id\": \"2668a26e-14ba-4b7a-85fb-82fdfc996429\",\r\n  \"name\": \"Corte masculino premium\",\r\n  \"description\": \"Corte com acabamento e lavagem\",\r\n  \"price\": 55,\r\n  \"duration_minutes\": 40,\r\n  \"active\": true\r\n}",
+              "raw": "{\n  \"category_id\": \"{{categoryId}}\",\n  \"name\": \"{{testRun}} atualizado\",\n  \"description\": \"Serviço temporário atualizado\",\n  \"price\": 55,\n  \"duration_minutes\": 45,\n  \"active\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "url": {
-              "raw": "http://localhost:3000/services/7850c990-ac8b-4567-972a-83b6caa9ccd8",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "services",
-                "7850c990-ac8b-4567-972a-83b6caa9ccd8"
-              ]
-            }
+            "url": "{{base_url}}/services/{{serviceId}}"
           },
-          "response": []
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "service",
+          "name": "Validar serviço inválido",
           "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "http://localhost:3000/services/7850c990-ac8b-4567-972a-83b6caa9ccd8",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "services",
-                "7850c990-ac8b-4567-972a-83b6caa9ccd8"
-              ]
-            }
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category_id\": \"{{categoryId}}\",\n  \"name\": \"Preço inválido\",\n  \"price\": 0,\n  \"duration_minutes\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/services"
           },
-          "response": []
-        },
-        {
-          "name": "service_by_id",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "http://localhost:3000/services/90102bf3-b0a4-470b-8c85-fa67d8faa80b",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "services",
-                "90102bf3-b0a4-470b-8c85-fa67d8faa80b"
-              ]
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
             }
-          },
-          "response": []
+          ]
         }
       ]
     },
     {
-      "name": "Appointments",
+      "name": "Agendamentos",
       "item": [
         {
-          "name": "appointments",
+          "name": "Criar agendamento de teste",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
-              "raw": "{\r\n  \"service_id\": \"7850c990-ac8b-4567-972a-83b6caa9ccd8\",\r\n  \"client_name\": \"Cibely Martins\",\r\n  \"client_phone\": \"(41) 99999-9999\",\r\n  \"scheduled_at\": \"2026-10-03T14:00:00.000Z\",\r\n  \"status\": \"agendado\",\r\n  \"notes\": \"Cliente pediu acabamento na máquina.\"\r\n}",
+              "raw": "{\n  \"service_id\": \"{{serviceId}}\",\n  \"client_name\": \"Cliente de teste\",\n  \"client_phone\": \"41000000000\",\n  \"scheduled_at\": \"{{scheduledAt}}\",\n  \"status\": \"agendado\",\n  \"notes\": \"{{testRun}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "url": {
-              "raw": "http://localhost:3000/appointments",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "appointments"
-              ]
-            }
+            "url": "{{base_url}}/appointments"
           },
-          "response": []
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Resposta contém UUID\", function () { pm.expect(data.id).to.match(/^[0-9a-f-]{36}$/i); });",
+                  "  pm.collectionVariables.set(\"appointmentId\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "appointments",
+          "name": "Listar agendamentos",
           "request": {
             "method": "GET",
             "header": [],
-            "url": {
-              "raw": "http://localhost:3000/appointments",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "appointments"
-              ]
-            }
+            "url": "{{base_url}}/appointments"
           },
-          "response": []
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "appointment_by_id",
+          "name": "Consultar agendamento criado",
           "request": {
             "method": "GET",
             "header": [],
-            "url": {
-              "raw": "http://localhost:3000/appointments/926f0101-e48f-4e34-80a1-3050ca020dce",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "appointments",
-                "926f0101-e48f-4e34-80a1-3050ca020dce"
-              ]
-            }
+            "url": "{{base_url}}/appointments/{{appointmentId}}"
           },
-          "response": []
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Resposta contém identificador\", function () { pm.expect(pm.response.json().id).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "appointment",
+          "name": "Atualizar agendamento",
           "request": {
             "method": "PUT",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
-              "raw": "{\r\n  \"service_id\": \"7850c990-ac8b-4567-972a-83b6caa9ccd8\",\r\n  \"client_name\": \"Cibely Martins\",\r\n  \"client_phone\": \"(41) 99999-9999\",\r\n  \"scheduled_at\": \"2026-10-03T14:00:00.000Z\",\r\n  \"status\": \"concluido\",\r\n  \"notes\": \"Atendimento concluído com sucesso.\"\r\n}",
+              "raw": "{\n  \"service_id\": \"{{serviceId}}\",\n  \"client_name\": \"Cliente de teste atualizado\",\n  \"client_phone\": \"41000000000\",\n  \"scheduled_at\": \"{{updatedAt}}\",\n  \"status\": \"agendado\",\n  \"notes\": \"{{testRun}} atualizado\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "url": {
-              "raw": "http://localhost:3000/appointments/926f0101-e48f-4e34-80a1-3050ca020dce",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "appointments",
-                "926f0101-e48f-4e34-80a1-3050ca020dce"
-              ]
-            }
+            "url": "{{base_url}}/appointments/{{appointmentId}}"
           },
-          "response": []
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "appointment",
+          "name": "Validar conflito de horário",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_id\": \"{{serviceId}}\",\n  \"client_name\": \"Cliente conflito\",\n  \"client_phone\": \"41000000001\",\n  \"scheduled_at\": \"{{conflictAt}}\",\n  \"status\": \"agendado\",\n  \"notes\": \"Deve conflitar com o agendamento de teste\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/appointments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 409\", function () { pm.response.to.have.status(409); });",
+                  "pm.test(\"Conflito informa o motivo\", function () { pm.expect(pm.response.json().message).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Excluir agendamento de teste",
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": {
-              "raw": "http://localhost:3000/appointments/926f0101-e48f-4e34-80a1-3050ca020dce",
-              "protocol": "http",
-              "host": [
-                "localhost"
-              ],
-              "port": "3000",
-              "path": [
-                "appointments",
-                "926f0101-e48f-4e34-80a1-3050ca020dce"
-              ]
-            }
+            "url": "{{base_url}}/appointments/{{appointmentId}}"
           },
-          "response": []
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Resposta confirma exclusão\", function () { pm.expect(pm.response.json().message).to.be.a(\"string\"); });",
+                  "if (pm.response.code === 200) pm.collectionVariables.unset(\"appointmentId\");"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Limpeza",
+      "item": [
+        {
+          "name": "Excluir serviço de teste",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/services/{{serviceId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Resposta confirma exclusão\", function () { pm.expect(pm.response.json().message).to.be.a(\"string\"); });",
+                  "if (pm.response.code === 200) pm.collectionVariables.unset(\"serviceId\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Excluir categoria de teste",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/categories/{{categoryId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Retorna HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Resposta confirma exclusão\", function () { pm.expect(pm.response.json().message).to.be.a(\"string\"); });",
+                  "if (pm.response.code === 200) pm.collectionVariables.unset(\"categoryId\");",
+                  "if (pm.response.code === 200) pm.collectionVariables.unset(\"testRun\");"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

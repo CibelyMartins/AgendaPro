@@ -1,9 +1,10 @@
 import type { Request, Response } from 'express';
-import Appointment, { type AppointmentData } from '../models/appointmentModel.js';
-import Service from '../models/serviceModel.js';
+import type { AppointmentData, AppointmentStatus } from '../models/appointmentModel.js';
+import AppointmentService from '../services/appointmentService.js';
+import DomainError from '../services/domainError.js';
 
 type IdParams = { id: string };
-type AppointmentStatus = 'agendado' | 'concluido' | 'cancelado';
+const appointmentService = new AppointmentService();
 
 function validateAppointment(body: unknown): AppointmentData | null {
   if (!body || typeof body !== 'object') return null;
@@ -12,9 +13,9 @@ function validateAppointment(body: unknown): AppointmentData | null {
   const validStatuses: AppointmentStatus[] = ['agendado', 'concluido', 'cancelado'];
   const appointmentStatus = status ?? 'agendado';
 
-  if (typeof service_id !== 'string' || !service_id) return null;
-  if (typeof client_name !== 'string' || !client_name.trim()) return null;
-  if (typeof client_phone !== 'string' || !client_phone.trim()) return null;
+  if (typeof service_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(service_id)) return null;
+  if (typeof client_name !== 'string' || !client_name.trim() || client_name.trim().length > 120) return null;
+  if (typeof client_phone !== 'string' || !client_phone.trim() || client_phone.trim().length > 20) return null;
   if (typeof scheduled_at !== 'string' || Number.isNaN(Date.parse(scheduled_at))) return null;
   if (typeof appointmentStatus !== 'string' || !validStatuses.includes(appointmentStatus as AppointmentStatus)) return null;
   if (notes !== undefined && typeof notes !== 'string') return null;
@@ -29,36 +30,9 @@ function validateAppointment(body: unknown): AppointmentData | null {
   };
 }
 
-function isDatabaseError(error: unknown, code: string) {
-  return typeof error === 'object' && error !== null && 'code' in error
-    && (error as { code?: string }).code === code;
-}
-
-async function hasScheduleConflict(
-  appointmentData: AppointmentData,
-  durationMinutes: number,
-  appointmentIdToIgnore?: string,
-) {
-  if (appointmentData.status === 'cancelado') return false;
-
-  const appointments = await Appointment.findActiveByServiceId(
-    appointmentData.service_id,
-    appointmentIdToIgnore,
-  );
-  const requestedStart = new Date(appointmentData.scheduled_at).getTime();
-  const requestedEnd = requestedStart + durationMinutes * 60_000;
-
-  return appointments.some((appointment) => {
-    const existingStart = new Date(appointment.scheduled_at).getTime();
-    const existingEnd = existingStart + durationMinutes * 60_000;
-
-    return requestedStart < existingEnd && existingStart < requestedEnd;
-  });
-}
-
 async function getAll(_request: Request, response: Response) {
   try {
-    const appointments = await Appointment.findAll();
+    const appointments = await appointmentService.findAll();
     return response.status(200).json(appointments);
   } catch (error) {
     console.error('Erro ao buscar agendamentos:', error);
@@ -68,7 +42,7 @@ async function getAll(_request: Request, response: Response) {
 
 async function getById(request: Request<IdParams>, response: Response) {
   try {
-    const appointment = await Appointment.findById(request.params.id);
+    const appointment = await appointmentService.findById(request.params.id);
 
     if (!appointment) {
       return response.status(404).json({ message: 'Agendamento não encontrado.' });
@@ -89,33 +63,11 @@ async function create(request: Request, response: Response) {
   }
 
   try {
-    const service = await Service.findById(appointmentData.service_id);
-
-    if (!service) {
-      return response.status(404).json({ message: 'Serviço não encontrado.' });
-    }
-
-    if (!service.active) {
-      return response.status(400).json({ message: 'O serviço informado está inativo.' });
-    }
-
-    if (await hasScheduleConflict(appointmentData, service.duration_minutes)) {
-      return response.status(409).json({
-        message: 'Já existe um agendamento que ocupa este horário para o serviço informado.',
-      });
-    }
-
-    const appointment = await Appointment.create(appointmentData);
+    const appointment = await appointmentService.create(appointmentData);
     return response.status(201).json(appointment);
   } catch (error) {
     console.error('Erro ao criar agendamento:', error);
-
-    if (isDatabaseError(error, '23505')) {
-      return response.status(409).json({
-        message: 'Já existe um agendamento para este serviço neste horário.',
-      });
-    }
-
+    if (error instanceof DomainError) return response.status(error.statusCode).json({ message: error.message });
     return response.status(500).json({ message: 'Erro ao criar agendamento.' });
   }
 }
@@ -128,19 +80,7 @@ async function update(request: Request<IdParams>, response: Response) {
   }
 
   try {
-    const service = await Service.findById(appointmentData.service_id);
-
-    if (!service) {
-      return response.status(404).json({ message: 'Serviço não encontrado.' });
-    }
-
-    if (await hasScheduleConflict(appointmentData, service.duration_minutes, request.params.id)) {
-      return response.status(409).json({
-        message: 'Já existe um agendamento que ocupa este horário para o serviço informado.',
-      });
-    }
-
-    const appointment = await Appointment.update(request.params.id, appointmentData);
+    const appointment = await appointmentService.update(request.params.id, appointmentData);
 
     if (!appointment) {
       return response.status(404).json({ message: 'Agendamento não encontrado.' });
@@ -149,20 +89,14 @@ async function update(request: Request<IdParams>, response: Response) {
     return response.status(200).json(appointment);
   } catch (error) {
     console.error('Erro ao atualizar agendamento:', error);
-
-    if (isDatabaseError(error, '23505')) {
-      return response.status(409).json({
-        message: 'Já existe um agendamento para este serviço neste horário.',
-      });
-    }
-
+    if (error instanceof DomainError) return response.status(error.statusCode).json({ message: error.message });
     return response.status(500).json({ message: 'Erro ao atualizar agendamento.' });
   }
 }
 
 async function remove(request: Request<IdParams>, response: Response) {
   try {
-    const appointment = await Appointment.remove(request.params.id);
+    const appointment = await appointmentService.remove(request.params.id);
 
     if (!appointment) {
       return response.status(404).json({ message: 'Agendamento não encontrado.' });

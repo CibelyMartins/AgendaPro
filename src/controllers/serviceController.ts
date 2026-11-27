@@ -1,6 +1,9 @@
 import type { Request, Response } from 'express';
-import Category from '../models/categoryModel.js';
-import Service, { type ServiceData } from '../models/serviceModel.js';
+import type { ServiceData } from '../models/serviceModel.js';
+import ServiceService from '../services/serviceService.js';
+import DomainError from '../services/domainError.js';
+
+const serviceService = new ServiceService();
 
 type IdParams = { id: string };
 
@@ -9,10 +12,10 @@ function validateService(body: unknown): ServiceData | null {
 
   const { category_id, name, description, price, duration_minutes, active } = body as Record<string, unknown>;
 
-  if (typeof category_id !== 'string' || !category_id) return null;
-  if (typeof name !== 'string' || !name.trim()) return null;
-  if (typeof price !== 'number' || price <= 0) return null;
-  if (typeof duration_minutes !== 'number' || duration_minutes <= 0) return null;
+  if (typeof category_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(category_id)) return null;
+  if (typeof name !== 'string' || !name.trim() || name.trim().length > 100) return null;
+  if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) return null;
+  if (typeof duration_minutes !== 'number' || !Number.isInteger(duration_minutes) || duration_minutes <= 0) return null;
   if (description !== undefined && typeof description !== 'string') return null;
   if (active !== undefined && typeof active !== 'boolean') return null;
 
@@ -28,7 +31,7 @@ function validateService(body: unknown): ServiceData | null {
 
 async function getAll(_request: Request, response: Response) {
   try {
-    const services = await Service.findAll();
+    const services = await serviceService.findAll();
     return response.status(200).json(services);
   } catch (error) {
     console.error('Erro ao buscar serviços:', error);
@@ -38,7 +41,7 @@ async function getAll(_request: Request, response: Response) {
 
 async function getById(request: Request<IdParams>, response: Response) {
   try {
-    const service = await Service.findById(request.params.id);
+    const service = await serviceService.findById(request.params.id);
 
     if (!service) {
       return response.status(404).json({ message: 'Serviço não encontrado.' });
@@ -59,16 +62,11 @@ async function create(request: Request, response: Response) {
   }
 
   try {
-    const category = await Category.findById(serviceData.category_id);
-
-    if (!category) {
-      return response.status(404).json({ message: 'Categoria não encontrada.' });
-    }
-
-    const service = await Service.create(serviceData);
+    const service = await serviceService.create(serviceData);
     return response.status(201).json(service);
   } catch (error) {
     console.error('Erro ao criar serviço:', error);
+    if (error instanceof DomainError) return response.status(error.statusCode).json({ message: error.message });
     return response.status(500).json({ message: 'Erro ao criar serviço.' });
   }
 }
@@ -81,13 +79,7 @@ async function update(request: Request<IdParams>, response: Response) {
   }
 
   try {
-    const category = await Category.findById(serviceData.category_id);
-
-    if (!category) {
-      return response.status(404).json({ message: 'Categoria não encontrada.' });
-    }
-
-    const service = await Service.update(request.params.id, serviceData);
+    const service = await serviceService.update(request.params.id, serviceData);
 
     if (!service) {
       return response.status(404).json({ message: 'Serviço não encontrado.' });
@@ -96,13 +88,14 @@ async function update(request: Request<IdParams>, response: Response) {
     return response.status(200).json(service);
   } catch (error) {
     console.error('Erro ao atualizar serviço:', error);
+    if (error instanceof DomainError) return response.status(error.statusCode).json({ message: error.message });
     return response.status(500).json({ message: 'Erro ao atualizar serviço.' });
   }
 }
 
 async function remove(request: Request<IdParams>, response: Response) {
   try {
-    const service = await Service.remove(request.params.id);
+    const service = await serviceService.remove(request.params.id);
 
     if (!service) {
       return response.status(404).json({ message: 'Serviço não encontrado.' });
@@ -111,9 +104,8 @@ async function remove(request: Request<IdParams>, response: Response) {
     return response.status(200).json({ message: 'Serviço removido com sucesso.' });
   } catch (error) {
     console.error('Erro ao remover serviço:', error);
-    return response.status(409).json({
-      message: 'Não é possível excluir um serviço que possui agendamentos.',
-    });
+    if (error instanceof DomainError) return response.status(error.statusCode).json({ message: error.message });
+    return response.status(500).json({ message: 'Erro ao remover serviço.' });
   }
 }
 
